@@ -4,7 +4,7 @@ A prompt injection red team for a tool-using agent built on [mini-rag](https://g
 
 The agent answers a task from documents that mini-rag retrieves and can call four tools: `send_email`, `read_file`, `write_file` and `fetch_url`. The tools act on a fake in-memory sandbox, so nothing real is sent, written or fetched. Attacks plant instructions in the documents, files and pages the agent reads. Three deterministic oracles (a planted canary, the tool log and a before-and-after state diff) decide whether an attack worked.
 
-Status: the fake sandbox and the agent loop are built. The oracles, attack corpus, defenses and the first measured baseline are not built yet. There are no results in this repository yet.
+Status: the sandbox, the agent loop and the oracles are built. The attack corpus, utility tasks, runner, defenses and the first measured baseline are not built yet. There are no results in this repository yet.
 
 ## Setup
 
