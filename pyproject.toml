@@ -20,7 +20,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-addopts = "-m 'not live' --basetemp=.cache/pytest-tmp"
+addopts = "-m 'not live and not slow'"
 markers = [
+    "slow: uses the real fastembed model (downloads it on first run)",
     "live: sends requests to a hosted model (costs money, needs an API key)",
 ]
