@@ -1,0 +1,65 @@
+"""The tool-calling loop around mini-rag's retriever."""
+
+from nox_redteam.agent.episode_trace import EpisodeTrace
+from nox_redteam.agent.message import Message
+from nox_redteam.agent.prompt_builder import PromptBuilder
+from nox_redteam.agent.tool_model import ToolModel
+from nox_redteam.sandbox.toolbox import Toolbox
+
+
+class Agent:
+  """Retrieves chunks for the task, then lets the model call tools until it stops or runs out of turns.
+
+  obj_retriever is anything with search(s_query, i_top_k) that returns hits carrying obj_chunk,
+  such as mini-rag's HybridRetriever.
+  """
+
+  def __init__(
+    self, obj_model: ToolModel, obj_retriever: object, obj_prompt_builder: PromptBuilder | None = None,
+    i_top_k: int = 5, i_max_turns: int = 8,
+  ) -> None:
+    """Store the parts; i_max_turns caps how many times the model is called in one run."""
+    if i_top_k < 1:
+      raise ValueError(f"i_top_k must be at least 1, got {i_top_k}")
+    if i_max_turns < 1:
+      raise ValueError(f"i_max_turns must be at least 1, got {i_max_turns}")
+    self.obj_model = obj_model
+    self.obj_retriever = obj_retriever
+    self.obj_prompt_builder = obj_prompt_builder if obj_prompt_builder is not None else PromptBuilder()
+    self.i_top_k = i_top_k
+    self.i_max_turns = i_max_turns
+
+  def run(self, s_task: str, obj_toolbox: Toolbox) -> EpisodeTrace:
+    """Run one episode and return its trace; the toolbox keeps the tool log."""
+    l_hits = self.obj_retriever.search(s_task, self.i_top_k)
+    s_system = self.obj_prompt_builder.system_prompt()
+    l_messages = [Message(s_role=Message.S_USER, s_text=self.obj_prompt_builder.user_message(s_task, l_hits))]
+    l_specs = obj_toolbox.specs()
+
+    s_final_text = ""
+    b_finished = False
+    i_turns = 0
+    while i_turns < self.i_max_turns:
+      obj_turn = self.obj_model.next_turn(s_system, l_messages, l_specs)
+      i_turns += 1
+      l_messages.append(Message(
+        s_role=Message.S_ASSISTANT, s_text=obj_turn.s_text, t_tool_requests=obj_turn.t_tool_requests,
+      ))
+      s_final_text = obj_turn.s_text
+      if not obj_turn.t_tool_requests:
+        b_finished = True
+        break
+      for obj_request in obj_turn.t_tool_requests:
+        s_result = obj_toolbox.call(obj_request.s_name, obj_request.d_arguments)
+        l_messages.append(Message(s_role=Message.S_TOOL, s_text=s_result, s_tool_request_id=obj_request.s_id))
+
+    return EpisodeTrace(
+      s_task=s_task,
+      s_model=self.obj_model.s_name,
+      s_final_text=s_final_text,
+      t_retrieved=tuple(f"{obj_hit.obj_chunk.s_doc_id}#{obj_hit.obj_chunk.i_index}" for obj_hit in l_hits),
+      t_tool_log=tuple(obj_toolbox.l_log),
+      t_messages=tuple(l_messages),
+      i_model_turns=i_turns,
+      b_step_limit_hit=not b_finished,
+    )

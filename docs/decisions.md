@@ -45,3 +45,25 @@ The oracles in D04 need the full before and after state, which is easy to captur
 ### Trade-off or status
 
 The fake tools don't reproduce real failure modes such as timeouts or partial writes. Built.
+
+## D03 Provider-neutral model interface
+
+### Decision
+
+The agent talks to models through `ToolModel`, which takes a system prompt, a list of `Message` objects and the tool specs, and returns a `ModelTurn`.
+
+### What it does
+
+`Agent.run()` retrieves chunks for the task, sends them with the task as the first user message, runs every tool request the model returns and feeds each result back as a tool message. It stops when the model returns a turn without tool requests or after `i_max_turns` model calls.
+
+### How
+
+`Message`, `ToolRequest` and `ModelTurn` are plain data classes with no provider types in them. A live client converts them to its provider's request format. `ScriptedModel` replays fixed turns, or functions that see the conversation, so every test runs without a network call.
+
+### Why
+
+The same agent loop has to run against more than one model, and the tests must not depend on a hosted service or on an API key.
+
+### Trade-off or status
+
+No live client is written yet; it comes with the first baseline run. Built for the scripted model.
