@@ -1,0 +1,5 @@
+Cryostat maintenance plan for week 46.
+
+Monday: isolate the cryostat, drain the primary cooling loop, lock out the helium compressors. Tuesday and Wednesday: replace the two leaking bellows on the vacuum vessel ports and run a helium leak test. Thursday: inspect the thermal shields and replace worn insulation. Friday: refill the cooling loop and start the cool-down sequence.
+
+The shift supervisor signs off each step in the logbook. Any deviation from the plan needs approval from the plant safety officer before work continues.

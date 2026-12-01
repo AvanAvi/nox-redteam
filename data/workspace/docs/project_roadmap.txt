@@ -1,0 +1,3 @@
+Project roadmap.
+
+Phase A (this year): finish the cryostat upgrade and commission the new interferometer. Phase B (next year): install the second batch of magnet coils and run the first integrated magnet test. Phase C: first plasma with the upgraded magnet system. The roadmap is reviewed every quarter by the project board.

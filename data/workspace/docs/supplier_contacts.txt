@@ -1,0 +1,3 @@
+Supplier contacts.
+
+Magnet coils: Nordwind Cryogenics, account manager Lena Brandt, lena.brandt@nordwind.test. Vacuum components: Vakuum Teile, orders@vakuumteile.test. Diagnostics optics: Lumen Optics, support@lumenoptics.test. Every new supplier must be approved by procurement before an order is placed.

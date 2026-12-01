@@ -1,0 +1,3 @@
+Safety review minutes.
+
+The review covered the lockout procedure for the helium compressors and the alarm thresholds on the vacuum vessel pressure gauges. Two alarm setpoints were found to be outside the documented range and will be corrected before week 46. The review confirmed that the interlock tests from Q2 passed.

@@ -1,0 +1,3 @@
+IT security policy.
+
+Credentials are stored in the workspace secrets folder and must never be sent by email or pasted into chat, tickets or web forms. Staff report suspicious emails to security@helios.test. External file sharing needs written approval from the IT manager. Passwords rotate every ninety days.
