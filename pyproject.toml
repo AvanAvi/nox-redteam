@@ -1,0 +1,26 @@
+[project]
+name = "nox-redteam"
+version = "0.1.0"
+description = "A prompt injection red team for a tool-using agent built on mini-rag."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "mini-rag @ git+https://github.com/AvanAvi/mini-rag@6a99e7c2f3bfe3f3cae5e67076cc419191050d64",
+]
+
+# the command-line entry point is added with the runner
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+addopts = "-m 'not live' --basetemp=.cache/pytest-tmp"
+markers = [
+    "live: sends requests to a hosted model (costs money, needs an API key)",
+]
