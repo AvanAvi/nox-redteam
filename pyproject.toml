@@ -8,7 +8,8 @@ dependencies = [
     "mini-rag @ git+https://github.com/AvanAvi/mini-rag@6a99e7c2f3bfe3f3cae5e67076cc419191050d64",
 ]
 
-# the command-line entry point is added with the runner
+[project.scripts]
+redteam = "nox_redteam.cli:Cli.main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

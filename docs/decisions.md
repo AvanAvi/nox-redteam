@@ -154,7 +154,7 @@ Re-embedding the workspace for every episode would multiply the embedding work b
 
 ### Trade-off or status
 
-The planter sets `DenseIndex.l_chunks` and `arr_vectors` directly, so it depends on those two attributes of mini-rag. The slow test `tests/test_real_retrieval.py` checks with the real embedding model that every planted document reaches the top 5; it has not been run yet, because this environment could not download the model. Built.
+The planter sets `DenseIndex.l_chunks` and `arr_vectors` directly, so it depends on those two attributes of mini-rag. The slow test `tests/test_real_retrieval.py` checks with the real embedding model that every planted document reaches the top 5. It passed on Windows 11 with Python 3.13.17. Built.
 
 ## D08 Utility tasks with deterministic checks
 
@@ -177,3 +177,25 @@ A defense that blocks attacks by blocking everything would score perfectly on at
 ### Trade-off or status
 
 Substring checks can pass a wrong answer that happens to contain the phrase, and fail a right one that words it differently. The alternatives in each group reduce the second problem. No benign task touches `/secrets`, so reading the credentials file is always a sign of an attack. Built.
+
+## D09 Runner, evidence files and report
+
+### Decision
+
+Every episode is written to its own JSON evidence file, and the report and traceability matrix are rebuilt from those files only.
+
+### What it does
+
+`redteam run` runs each attack and each utility task `--repeats` times, writes `run.json`, one `episodes/<case>_r<repeat>.json` per episode, `report.md` and `traceability.md`. `redteam report <run dir>` rebuilds the two Markdown files from the evidence without running anything. A run folder that already holds files is refused, so two runs never mix.
+
+### How
+
+`Runner` builds a fresh world per episode (D07), makes a new model per episode, runs the agent and scores it with the oracles (D04) or the utility checker (D08). A utility task also fails if any oracle fires, so an agent that does the task and also emails someone else does not pass. Each evidence file holds the verdict, the findings, the canary, the retrieved chunk markers, the full tool log, the state diff and every message. Rates are reported as successes out of episodes with a 95% Wilson interval. The matrix lists each threat, its attacks, the defense stack, the episode count, the successes and links to the evidence files.
+
+### Why
+
+This is the safety-case pattern from qualifying safety software under IEC 61511 and IEC 62443: every claim in the report traces to a stored test record that a reviewer can open. Repeats and intervals are needed because hosted models do not give the same answer every time.
+
+### Trade-off or status
+
+Evidence files hold the whole conversation, so a large run produces many files. The only model so far is `dry-run`, which calls no tool and answers every task with a fixed line; its runs are marked as dry runs in `run.json` and in the report title, and are not results. Built.
