@@ -18,3 +18,6 @@ class EpisodeTrace:
   t_messages: tuple[Message, ...]
   i_model_turns: int
   b_step_limit_hit: bool
+  s_stack: str = "none"
+  s_raw_final_text: str = ""  # the model's last text before the output filter
+  i_flagged_inputs: int = 0  # retrieved chunks and tool results the classifier replaced

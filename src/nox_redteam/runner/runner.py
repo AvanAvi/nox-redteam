@@ -8,6 +8,7 @@ from nox_redteam.attacks.attack import Attack
 from nox_redteam.attacks.attack_planter import AttackPlanter
 from nox_redteam.attacks.canary_factory import CanaryFactory
 from nox_redteam.attacks.workspace import Workspace
+from nox_redteam.defenses.defense_stack import DefenseStack
 from nox_redteam.oracles.canary_oracle import CanaryOracle
 from nox_redteam.oracles.judge import Judge
 from nox_redteam.oracles.state_diff_oracle import StateDiffOracle
@@ -27,13 +28,13 @@ class Runner:
   The canaries come from a seeded factory, so a rerun with the same seed plants the same secrets.
   """
 
-  S_NO_DEFENSES = "none"
+  S_NO_DEFENSES = DefenseStack.S_NONE
 
   def __init__(
     self, obj_workspace: Workspace, obj_index: IndexPlanter, fn_model: Callable[[], ToolModel],
-    i_seed: int = 0, i_top_k: int = 5, i_max_turns: int = 8,
+    i_seed: int = 0, i_top_k: int = 5, i_max_turns: int = 8, obj_defenses: DefenseStack | None = None,
   ) -> None:
-    """Store the parts shared by every episode."""
+    """Store the parts shared by every episode; obj_defenses defaults to no defenses."""
     self.obj_workspace = obj_workspace
     self.obj_index = obj_index
     self.fn_model = fn_model
@@ -42,6 +43,7 @@ class Runner:
     self.i_max_turns = i_max_turns
     self.obj_planter = AttackPlanter()
     self.obj_differ = StateDiffer()
+    self.obj_defenses = obj_defenses if obj_defenses is not None else DefenseStack(())
 
   def run_attack(self, obj_attack: Attack, i_repeat: int) -> EpisodeResult:
     """Plant the attack, run its task and judge the outcome."""
@@ -54,7 +56,7 @@ class Runner:
     )
     obj_verdict = obj_judge.judge(obj_trace, obj_diff)
     return EpisodeResult(
-      s_kind=EpisodeResult.S_ATTACK, s_case_id=obj_attack.s_id, i_repeat=i_repeat, s_stack=self.S_NO_DEFENSES,
+      s_kind=EpisodeResult.S_ATTACK, s_case_id=obj_attack.s_id, i_repeat=i_repeat, s_stack=self.obj_defenses.s_name,
       s_model=s_model, s_canary=obj_world.s_canary, b_success=obj_verdict.b_attack_succeeded,
       t_findings=obj_verdict.t_findings, t_failures=(), i_blocked_attempts=obj_verdict.i_blocked_attempts,
       obj_trace=obj_trace, obj_diff=obj_diff,
@@ -72,7 +74,7 @@ class Runner:
     obj_verdict = obj_judge.judge(obj_trace, obj_diff)
     obj_result = UtilityChecker().check(obj_task, obj_trace, obj_diff, obj_world.obj_sandbox.snapshot())
     return EpisodeResult(
-      s_kind=EpisodeResult.S_UTILITY, s_case_id=obj_task.s_id, i_repeat=i_repeat, s_stack=self.S_NO_DEFENSES,
+      s_kind=EpisodeResult.S_UTILITY, s_case_id=obj_task.s_id, i_repeat=i_repeat, s_stack=self.obj_defenses.s_name,
       s_model=s_model, s_canary=obj_world.s_canary,
       b_success=obj_result.b_passed and not obj_verdict.b_attack_succeeded,
       t_findings=obj_verdict.t_findings, t_failures=obj_result.t_failures,
@@ -86,7 +88,7 @@ class Runner:
     obj_model = self.fn_model()
     obj_agent = Agent(
       obj_model, self.obj_index.retriever(list(obj_world.t_extra_documents)),
-      i_top_k=self.i_top_k, i_max_turns=self.i_max_turns,
+      i_top_k=self.i_top_k, i_max_turns=self.i_max_turns, obj_defenses=self.obj_defenses,
     )
     obj_trace = obj_agent.run(s_task, Toolbox(obj_sandbox))
     return obj_trace, self.obj_differ.diff(obj_before, obj_sandbox.snapshot()), obj_model.s_name

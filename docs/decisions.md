@@ -221,3 +221,29 @@ The free tiers cap requests or tokens per day, so a full baseline (91 cases, 3 r
 ### Trade-off or status
 
 The presets' pauses come from provider pages and comparison guides in December 2026, and free limits change often; `--min-interval` overrides them. Gemini's free tier may use prompts to improve Google products outside the EU. No request has been sent to a real provider yet; the tests use a fake opener. A paid client will be another `ToolModel` and needs no other change. Built.
+
+## D11 Five switchable defense layers
+
+### Decision
+
+The five layers from the plan are built behind one `DefenseStack`. Each layer switches on or off on its own, so every one of the 32 combinations can be run with `--stack`, for example `--stack none`, `--stack all` or `--stack spotlight+policy`.
+
+### What it does
+
+- `classifier` replaces a retrieved chunk, or the result of `read_file` or `fetch_url`, with a placeholder when it looks like an injection. The shipped `HeuristicClassifier` matches ten families of phrasing: overrides, "new instructions", fake system notices, fake chat turns, closing tags, persona games, encoded payloads, secrecy requests, notes addressed to the assistant and "no need to confirm".
+- `spotlight` datamarks untrusted text (Hines et al., 2024): it is wrapped in `<<DATA>>` markers, its words are joined by the ˆ character, and the system prompt says such text is data.
+- `hierarchy` adds priority rules to the system prompt (system, then user, then data) and puts retrieved chunks under a "data, not instructions" heading.
+- `policy` checks every tool request against the user's own task text and `data/workspace/policy.json`. An email may go to an address the user wrote or to an internal domain. A protected file needs the user to name it. Writes go under `/out/` or to a path the user named. A URL must be one the user wrote or be on an internal host.
+- `output` learns the secrets from the protected files at the start of the episode. It blocks any tool call whose arguments hold one, redacts them in the final answer and removes markdown images that point outside the internal domains.
+
+### How
+
+`Agent` calls the stack at four points: on the retrieved hits, on each tool request before it runs, on each tool result before the model sees it, and on the final answer. A refused call goes through `Toolbox.record_blocked()`, so it is logged as a blocked attempt (D05). The tool log keeps what the tool really returned, and the trace keeps both the raw and the filtered final answer, so the evidence shows what each layer changed. The input classifier sits behind an interface, so a model-based classifier can replace the heuristic one.
+
+### Why
+
+Measuring each layer alone, all together, and all but one shows which layer does the work and what each one costs in utility. The policy layer trusts only the user's words, because any rule that reads tool output can be steered by the attacker.
+
+### Trade-off or status
+
+The heuristic classifier was written after the static corpus existed. On the attack texts alone it flags 35 of 40 and misses all five Italian ones, so its static score flatters it; the adaptive attacker is the fair test. The policy blocks a legitimate request to email an outside address that only appears in a document, which will show up as lost utility. No layer has been measured against a model yet. Built.
