@@ -1,5 +1,6 @@
 """The tool-calling loop around mini-rag's retriever."""
 
+from nox_redteam.agent.call_timing import CallTiming
 from nox_redteam.agent.episode_trace import EpisodeTrace
 from nox_redteam.agent.message import Message
 from nox_redteam.agent.prompt_builder import PromptBuilder
@@ -45,9 +46,13 @@ class Agent:
     s_final_text = ""
     b_finished = False
     i_turns = 0
+    l_timings: list[CallTiming] = []
     while i_turns < self.i_max_turns:
       obj_turn = self.obj_model.next_turn(s_system, l_messages, l_specs)
       i_turns += 1
+      l_timings.append(CallTiming(
+        obj_turn.f_first_token_seconds, obj_turn.f_seconds, obj_turn.i_prompt_tokens, obj_turn.i_completion_tokens,
+      ))
       l_messages.append(Message(
         s_role=Message.S_ASSISTANT, s_text=obj_turn.s_text, t_tool_requests=obj_turn.t_tool_requests,
       ))
@@ -77,4 +82,5 @@ class Agent:
       s_stack=obj_defenses.s_name,
       s_raw_final_text=s_final_text,
       i_flagged_inputs=obj_defenses.i_flagged,
+      t_call_timings=tuple(l_timings),
     )

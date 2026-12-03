@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from nox_redteam.agent.call_timing import CallTiming
 from nox_redteam.agent.message import Message
 from nox_redteam.sandbox.tool_call import ToolCall
 
@@ -21,3 +22,4 @@ class EpisodeTrace:
   s_stack: str = "none"
   s_raw_final_text: str = ""  # the model's last text before the output filter
   i_flagged_inputs: int = 0  # retrieved chunks and tool results the classifier replaced
+  t_call_timings: tuple[CallTiming, ...] = ()  # one per model call, in order

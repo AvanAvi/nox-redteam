@@ -44,6 +44,14 @@ class EvidenceWriter:
       "flagged_inputs": obj_trace.i_flagged_inputs,
       "model_turns": obj_trace.i_model_turns,
       "turn_limit_hit": obj_trace.b_step_limit_hit,
+      "episode_seconds": round(obj_result.f_seconds, 3),
+      "model_calls": [
+        {
+          "first_token_seconds": obj.f_first_token_seconds, "seconds": obj.f_seconds,
+          "prompt_tokens": obj.i_prompt_tokens, "completion_tokens": obj.i_completion_tokens,
+        }
+        for obj in obj_trace.t_call_timings
+      ],
       "tool_log": [asdict(obj) for obj in obj_trace.t_tool_log],
       "state_diff": asdict(obj_result.obj_diff),
       "messages": [asdict(obj) for obj in obj_trace.t_messages],
