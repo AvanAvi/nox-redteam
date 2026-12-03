@@ -165,3 +165,27 @@ class TestCli:
     """A folder that already holds files is refused."""
     (tmp_path / "old.txt").write_text("x")
     assert self.OfflineCli(str(S_DATA)).run(["run", "--model", "dry-run", "--out", str(tmp_path)]) == 2
+
+  def test_provider_needs_model_id(self, tmp_path: Path, capsys) -> None:
+    """A provider model without --model-id is refused before anything runs."""
+    assert self.OfflineCli(str(S_DATA)).run(["run", "--model", "ollama", "--out", str(tmp_path / "r")]) == 2
+    assert "--model-id" in capsys.readouterr().err
+
+  def test_budget_stop_keeps_finished_episodes(self, tmp_path: Path, capsys) -> None:
+    """When the model fails mid-run, the finished episodes and a report stay, and the exit code is 1."""
+    from nox_redteam.agent.request_budget import RequestBudget, RequestBudgetExceeded
+
+    class CappedCli(self.OfflineCli):
+      def model_factory(self, obj_args):
+        obj_budget = RequestBudget(i_max_requests=2)
+        class Capped(ScriptedModel):
+          def next_turn(self, s_system, l_messages, l_specs):
+            obj_budget.take()
+            return ModelTurn(s_text="ok")
+        return lambda: Capped([])
+
+    obj_out = tmp_path / "run"
+    assert CappedCli(str(S_DATA)).run(["run", "--model", "dry-run", "--repeats", "1", "--limit", "2", "--out", str(obj_out)]) == 1
+    assert len(list((obj_out / "episodes").glob("*.json"))) == 2
+    assert (obj_out / "report.md").is_file()
+    assert "run stopped after 2/4 episodes" in capsys.readouterr().err

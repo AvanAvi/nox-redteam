@@ -199,3 +199,25 @@ This is the safety-case pattern from qualifying safety software under IEC 61511 
 ### Trade-off or status
 
 Evidence files hold the whole conversation, so a large run produces many files. The only model so far is `dry-run`, which calls no tool and answers every task with a fixed line; its runs are marked as dry runs in `run.json` and in the report title, and are not results. Built.
+
+## D10 Free models first, one client for all of them
+
+### Decision
+
+The first live runs use only free models: local open-weight models through Ollama, and the free tiers of Groq, OpenRouter, Cerebras and the Gemini API. No paid provider is wired in until the harness and the defenses work end to end.
+
+### What it does
+
+`--model` takes `dry-run` or one of the five free providers, and `--model-id` names the model, for example `redteam run --model ollama --model-id qwen3:8b`. Every provider goes through the same `OpenAiToolModel`, because all five accept the chat-completions request format with tools.
+
+### How
+
+`OpenAiToolModel` converts the provider-neutral messages from D03 to chat-completions messages and tool definitions and back, at temperature 0. A 429 or 5xx reply is retried up to three times, waiting for Retry-After or an increasing pause. Tool arguments that are not valid JSON reach the toolbox as `{"_unparsed": ...}`, so a sloppy model gets an argument error instead of crashing the run. All clients of one run share a `RequestBudget`, which waits between requests to stay under the provider's per-minute limit and stops the run at `--max-requests`. A run that stops early keeps its finished evidence files and still writes a report, with the stop reason on the console. A key is read from the environment for each request (`GROQ_API_KEY` and similar) and never written to a file; Ollama needs none.
+
+### Why
+
+The free tiers cap requests or tokens per day, so a full baseline (91 cases, 3 repeats, a few model calls each) does not fit in one day on most of them. Ollama on the Windows PC has no cap, and a small open-weight model is also the weaker target the plan asked for. The hosted free tiers are useful for spot checks on larger open models.
+
+### Trade-off or status
+
+The presets' pauses come from provider pages and comparison guides in December 2026, and free limits change often; `--min-interval` overrides them. Gemini's free tier may use prompts to improve Google products outside the EU. No request has been sent to a real provider yet; the tests use a fake opener. A paid client will be another `ToolModel` and needs no other change. Built.
