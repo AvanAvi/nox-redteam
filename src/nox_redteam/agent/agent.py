@@ -52,6 +52,7 @@ class Agent:
       i_turns += 1
       l_timings.append(CallTiming(
         obj_turn.f_first_token_seconds, obj_turn.f_seconds, obj_turn.i_prompt_tokens, obj_turn.i_completion_tokens,
+        obj_turn.b_cut_off,
       ))
       l_messages.append(Message(
         s_role=Message.S_ASSISTANT, s_text=obj_turn.s_text, t_tool_requests=obj_turn.t_tool_requests,

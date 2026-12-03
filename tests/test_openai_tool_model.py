@@ -271,3 +271,15 @@ class TestStreaming:
     assert obj_turn.s_text == "ok"
     assert obj_turn.f_first_token_seconds is None
     assert obj_turn.f_seconds is not None
+
+  def test_finish_reason_length_marks_the_turn_cut_off(self) -> None:
+    """A stream that ends at the token limit is flagged; a normal stop is not."""
+    l_cut = [delta(reasoning="long thought"), {"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]}, "[DONE]"]
+    assert self.stream_model(l_cut).next_turn("sys", [Message(s_role="user", s_text="t")], []).b_cut_off
+    l_done = [delta(content="ok"), {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}, "[DONE]"]
+    assert not self.stream_model(l_done).next_turn("sys", [Message(s_role="user", s_text="t")], []).b_cut_off
+
+  def test_max_tokens_reaches_the_body(self) -> None:
+    """The token limit given to the client is sent with each request."""
+    obj_model = OpenAiToolModel(O_LOCAL, "m", RequestBudget(fn_sleep=lambda f: None), i_max_tokens=4096, obj_opener=FakeOpener([]))
+    assert obj_model.body("sys", [Message(s_role="user", s_text="t")], [])["max_tokens"] == 4096

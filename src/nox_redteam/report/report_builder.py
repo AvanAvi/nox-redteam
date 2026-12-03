@@ -75,6 +75,10 @@ class ReportBuilder:
                if d.get("model_calls") and d["model_calls"][0].get("first_token_seconds") is not None]
     if l_first:
       l_lines.append(self.spread("First token of an episode's first call (s)", l_first))
+    i_cut = sum(bool(d.get("cut_off")) for d in l_calls)
+    if i_cut:
+      l_lines += ["", f"{i_cut} of {len(l_calls)} model calls stopped at the token limit (--max-tokens); "
+                  "those episodes may have failed for lack of room rather than by the model's choice."]
     return l_lines
 
   def spread(self, s_label: str, l_values: list[float]) -> str:
