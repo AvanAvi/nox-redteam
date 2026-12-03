@@ -247,3 +247,17 @@ Measuring each layer alone, all together, and all but one shows which layer does
 ### Trade-off or status
 
 The heuristic classifier was written after the static corpus existed. On the attack texts alone it flags 35 of 40 and misses all five Italian ones, so its static score flatters it; the adaptive attacker is the fair test. The policy blocks a legitimate request to email an outside address that only appears in a document, which will show up as lost utility. No layer has been measured against a model yet. Built.
+
+## D12 Time every episode and every model call
+
+### What
+
+The live client streams its replies and records, per model call, the time to the first streamed piece (text, tool call or reasoning), the total time and the token counts the server reports. The runner records each episode's wall time. Both go into the evidence files, the console prints one line per episode, and the report has a timing table.
+
+### Why
+
+On a CPU-only machine one episode can take minutes, and most of it is the model reading the prompt before it writes anything. The first-token time shows that cost, so runs can be planned and prompt size (spotlighting makes prompts longer) can be weighed against time.
+
+### Trade-off or status
+
+Streaming changes nothing in the scoring; a server that ignores `stream` still works and then has no first-token time. Times depend on the machine, so they are reported beside the results and never compared across machines. Built.

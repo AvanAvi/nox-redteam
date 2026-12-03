@@ -202,3 +202,57 @@ class TestCli:
     """A misspelt layer stops the run before anything is written."""
     assert self.OfflineCli(str(S_DATA)).run(["run", "--model", "dry-run", "--stack", "firewal", "--out", str(tmp_path / "r")]) == 2
     assert "unknown defense layer" in capsys.readouterr().err
+
+
+class TestTiming:
+  """Checks that episode and model-call times reach the evidence, the report and the console."""
+
+  def timed_model(self) -> ScriptedModel:
+    """A model that answers at once and reports made-up call timings, like a live client."""
+    return ScriptedModel([ModelTurn(
+      s_text="done", f_first_token_seconds=80.0, f_seconds=95.0, i_prompt_tokens=1500, i_completion_tokens=40,
+    )])
+
+  def test_episode_and_call_times_are_written_and_reported(self, tmp_path: Path) -> None:
+    """The runner times the episode with its clock, and the report shows the spread."""
+    l_clock = [0.0]
+
+    def fn_clock() -> float:
+      l_clock[0] += 50.0
+      return l_clock[0]
+
+    obj_runner = Runner(
+      WorkspaceLoader().load(str(S_DATA / "workspace")), index(), self.timed_model, i_seed=1, fn_clock=fn_clock,
+    )
+    obj_result = obj_runner.run_attack(attacks()["A001"], 0)
+    assert obj_result.f_seconds == 50.0
+    obj_writer = EvidenceWriter()
+    obj_writer.write(str(tmp_path), obj_result)
+    d_record = obj_writer.read_all(str(tmp_path))[0]
+    assert d_record["episode_seconds"] == 50.0
+    assert d_record["model_calls"] == [
+      {"first_token_seconds": 80.0, "seconds": 95.0, "prompt_tokens": 1500, "completion_tokens": 40},
+    ]
+    s_report = ReportBuilder().summary([d_record], attacks(), "T")
+    assert "| Episode time (s) | 50.0 | 50.0 | 50.0 | 50.0 |" in s_report
+    assert "| First token per model call (s) | 80.0 |" in s_report
+    assert "| Prompt tokens per call | 1500.0 |" in s_report
+
+  def test_old_records_without_times_have_no_timing_section(self) -> None:
+    """Runs recorded before timing existed still build a report."""
+    assert "## Timing" not in ReportBuilder().summary([], {}, "T")
+    assert ReportBuilder().timing([{"kind": "attack", "success": False}]) == []
+
+  def test_console_prints_one_line_per_episode(self, tmp_path: Path, capsys) -> None:
+    """Each episode prints its outcome, its call count, its time and the first-token time."""
+    obj_test = self
+
+    class TimedCli(TestCli.OfflineCli):
+      def model_factory(self, obj_args):
+        return obj_test.timed_model
+
+    assert TimedCli(str(S_DATA)).run(["run", "--model", "dry-run", "--repeats", "1", "--limit", "1", "--out", str(tmp_path / "r")]) == 0
+    s_out = capsys.readouterr().out
+    assert "[1/2] A001 r0: attack failed, 1 model call, " in s_out
+    assert "(first token 80.0 s)" in s_out
+    assert "[2/2] U001 r0: task " in s_out

@@ -35,6 +35,8 @@ To attack a real model, start from a free one. With [Ollama](https://ollama.com)
 uv run redteam run --model ollama --model-id qwen3:8b --repeats 1 --limit 5 --out runs/ollama-smoke
 ```
 
+Each finished episode prints one line with its outcome, its number of model calls, its wall time and the first-token time of its first model call. The evidence files keep the time of every model call (first token, total, prompt and completion tokens), and `report.md` ends with a timing table.
+
 `--stack` picks the defense layers: `none`, `all`, or names joined by `+` from `classifier`, `spotlight`, `hierarchy`, `policy` and `output` (for example `--stack spotlight+policy`).
 
 The other free providers are `groq`, `openrouter`, `cerebras` and `gemini`. Each needs its key in an environment variable (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY`). `--max-requests` stops a run before it uses up a free quota.

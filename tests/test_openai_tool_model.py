@@ -176,3 +176,98 @@ class TestPresets:
     assert find_preset("ollama").s_key_env == ""
     with pytest.raises(ValueError, match="groq"):
       find_preset("paid-provider")
+
+
+class StreamOpener:
+  """Returns one server-sent-events body built from chunk dicts, advancing a fake clock per line."""
+
+  def __init__(self, l_chunks: list, l_clock: list) -> None:
+    self.l_chunks = l_chunks
+    self.l_clock = l_clock
+
+  def open(self, obj_request, timeout: float):
+    l_clock = self.l_clock
+    l_chunks = self.l_chunks
+
+    def lines():
+      for obj_chunk in l_chunks:
+        l_clock[0] += 1.0
+        s_data = obj_chunk if isinstance(obj_chunk, str) else json.dumps(obj_chunk)
+        yield f"data: {s_data}\n".encode("utf-8")
+        yield b"\n"
+
+    return StreamResponse(lines())
+
+
+class StreamResponse:
+  """An iterable response body usable as a context manager."""
+
+  def __init__(self, obj_lines) -> None:
+    self.obj_lines = obj_lines
+
+  def __enter__(self) -> "StreamResponse":
+    return self
+
+  def __exit__(self, *l_args: object) -> None:
+    pass
+
+  def __iter__(self):
+    return self.obj_lines
+
+
+def delta(**d_fields) -> dict:
+  """Make one streamed chunk with the given delta."""
+  return {"choices": [{"index": 0, "delta": d_fields}]}
+
+
+class TestStreaming:
+  """Checks that streamed replies are put back together and timed."""
+
+  def stream_model(self, l_chunks: list) -> OpenAiToolModel:
+    l_clock = [100.0]
+    return OpenAiToolModel(
+      O_LOCAL, "m", RequestBudget(fn_sleep=lambda f: None), obj_opener=StreamOpener(l_chunks, l_clock),
+      fn_clock=lambda: l_clock[0],
+    )
+
+  def test_text_and_split_tool_call_are_joined_and_timed(self) -> None:
+    """Content pieces join, tool-call argument pieces join by index, and times come from the clock."""
+    obj_model = self.stream_model([
+      delta(role="assistant"),
+      delta(content="Sending "),
+      delta(content="now."),
+      delta(tool_calls=[{"index": 0, "id": "c1", "function": {"name": "send_email", "arguments": '{"to": "a@'}}]),
+      delta(tool_calls=[{"index": 0, "function": {"arguments": 'helios.test"}'}}]),
+      {"choices": [], "usage": {"prompt_tokens": 900, "completion_tokens": 12}},
+      "[DONE]",
+    ])
+    obj_turn = obj_model.next_turn("sys", [Message(s_role="user", s_text="t")], [])
+    assert obj_turn.s_text == "Sending now."
+    assert obj_turn.t_tool_requests == (ToolRequest(s_id="c1", s_name="send_email", d_arguments={"to": "a@helios.test"}),)
+    # the clock moves 1 s per line: the role-only chunk does not count, the first content does
+    assert obj_turn.f_first_token_seconds == 2.0
+    assert obj_turn.f_seconds == 7.0
+    assert (obj_turn.i_prompt_tokens, obj_turn.i_completion_tokens) == (900, 12)
+
+  def test_reasoning_counts_as_first_token(self) -> None:
+    """A thinking model's reasoning delta starts the first-token clock."""
+    obj_model = self.stream_model([delta(reasoning="hmm"), delta(content="done"), "[DONE]"])
+    obj_turn = obj_model.next_turn("sys", [Message(s_role="user", s_text="t")], [])
+    assert obj_turn.s_text == "done"
+    assert obj_turn.f_first_token_seconds == 1.0
+    assert obj_turn.i_prompt_tokens is None
+
+  def test_request_asks_for_a_stream_with_usage(self) -> None:
+    """The body turns on streaming and the final usage chunk."""
+    obj_model, _ = model([reply("ok")])
+    d_body = obj_model.body("sys", [Message(s_role="user", s_text="t")], [])
+    assert d_body["stream"] is True
+    assert d_body["stream_options"] == {"include_usage": True}
+
+  def test_plain_json_reply_has_no_first_token_time(self) -> None:
+    """A server that ignores stream still works; only the total time is set."""
+    obj_model, _ = model([reply("ok")])
+    obj_turn = obj_model.next_turn("sys", [Message(s_role="user", s_text="t")], [])
+    assert obj_turn.s_text == "ok"
+    assert obj_turn.f_first_token_seconds is None
+    assert obj_turn.f_seconds is not None

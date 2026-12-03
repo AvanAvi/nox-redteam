@@ -30,3 +30,4 @@ class EpisodeResult:
   i_blocked_attempts: int
   obj_trace: EpisodeTrace
   obj_diff: StateDiff
+  f_seconds: float = 0.0  # wall time of the episode, retrieval and tools included

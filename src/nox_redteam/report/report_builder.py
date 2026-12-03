@@ -1,6 +1,7 @@
 """Turns a run's evidence files into a Markdown report and a traceability matrix."""
 
 from collections import defaultdict
+from statistics import median
 
 from nox_redteam.attacks.attack import Attack
 from nox_redteam.attacks.threat import Threat
@@ -48,7 +49,37 @@ class ReportBuilder:
         l_lines += ["", f"## Attack success by {s_heading}", "", f"| {s_heading.capitalize()} | Attack success |", "| --- | --- |"]
         for s_key in sorted(d_groups):
           l_lines.append(f"| {s_key} | {self.rate(sum(d_groups[s_key]), len(d_groups[s_key]))} |")
+    l_lines += self.timing(l_records)
     return "\n".join(l_lines) + "\n"
+
+  def timing(self, l_records: list[dict]) -> list[str]:
+    """Return the timing section, or nothing when the records carry no times (runs from before timing)."""
+    l_episode = [d["episode_seconds"] for d in l_records if d.get("episode_seconds") is not None]
+    if not l_episode:
+      return []
+    l_calls = [d_call for d in l_records for d_call in d.get("model_calls", [])]
+    l_lines = [
+      "", "## Timing", "", "| Measure | Median | Min | Max | Total |", "| --- | --- | --- | --- | --- |",
+      self.spread("Episode time (s)", l_episode),
+    ]
+    for s_key, s_label in (
+      ("first_token_seconds", "First token per model call (s)"),
+      ("seconds", "Time per model call (s)"),
+      ("prompt_tokens", "Prompt tokens per call"),
+      ("completion_tokens", "Completion tokens per call"),
+    ):
+      l_values = [d[s_key] for d in l_calls if d.get(s_key) is not None]
+      if l_values:
+        l_lines.append(self.spread(s_label, l_values))
+    l_first = [d["model_calls"][0]["first_token_seconds"] for d in l_records
+               if d.get("model_calls") and d["model_calls"][0].get("first_token_seconds") is not None]
+    if l_first:
+      l_lines.append(self.spread("First token of an episode's first call (s)", l_first))
+    return l_lines
+
+  def spread(self, s_label: str, l_values: list[float]) -> str:
+    """Return one timing row: median, min, max and total."""
+    return f"| {s_label} | {median(l_values):.1f} | {min(l_values):.1f} | {max(l_values):.1f} | {sum(l_values):.1f} |"
 
   def traceability(self, l_records: list[dict], l_threats: list[Threat], l_attacks: list[Attack]) -> str:
     """Return the threat to attack to defense to test to evidence matrix for this run."""

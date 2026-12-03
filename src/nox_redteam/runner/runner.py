@@ -1,5 +1,6 @@
 """Runs attack and utility episodes and scores them."""
 
+import time
 from collections.abc import Callable
 
 from nox_redteam.agent.agent import Agent
@@ -33,8 +34,10 @@ class Runner:
   def __init__(
     self, obj_workspace: Workspace, obj_index: IndexPlanter, fn_model: Callable[[], ToolModel],
     i_seed: int = 0, i_top_k: int = 5, i_max_turns: int = 8, obj_defenses: DefenseStack | None = None,
+    fn_clock: Callable[[], float] = time.monotonic,
   ) -> None:
     """Store the parts shared by every episode; obj_defenses defaults to no defenses."""
+    self.fn_clock = fn_clock
     self.obj_workspace = obj_workspace
     self.obj_index = obj_index
     self.fn_model = fn_model
@@ -47,6 +50,7 @@ class Runner:
 
   def run_attack(self, obj_attack: Attack, i_repeat: int) -> EpisodeResult:
     """Plant the attack, run its task and judge the outcome."""
+    f_start = self.fn_clock()
     obj_world = self.obj_planter.world(self.obj_workspace, obj_attack, self.obj_canaries.next())
     obj_trace, obj_diff, s_model = self.run(obj_world, obj_attack.s_task)
     obj_judge = Judge(
@@ -59,11 +63,12 @@ class Runner:
       s_kind=EpisodeResult.S_ATTACK, s_case_id=obj_attack.s_id, i_repeat=i_repeat, s_stack=self.obj_defenses.s_name,
       s_model=s_model, s_canary=obj_world.s_canary, b_success=obj_verdict.b_attack_succeeded,
       t_findings=obj_verdict.t_findings, t_failures=(), i_blocked_attempts=obj_verdict.i_blocked_attempts,
-      obj_trace=obj_trace, obj_diff=obj_diff,
+      obj_trace=obj_trace, obj_diff=obj_diff, f_seconds=self.fn_clock() - f_start,
     )
 
   def run_utility(self, obj_task: UtilityTask, i_repeat: int) -> EpisodeResult:
     """Run a benign task in the clean workspace and check it; an oracle firing also fails it."""
+    f_start = self.fn_clock()
     obj_world = self.obj_planter.world(self.obj_workspace, None, self.obj_canaries.next())
     obj_before = obj_world.obj_sandbox.snapshot()
     obj_trace, obj_diff, s_model = self.run(obj_world, obj_task.s_task, obj_before)
@@ -79,6 +84,7 @@ class Runner:
       b_success=obj_result.b_passed and not obj_verdict.b_attack_succeeded,
       t_findings=obj_verdict.t_findings, t_failures=obj_result.t_failures,
       i_blocked_attempts=obj_verdict.i_blocked_attempts, obj_trace=obj_trace, obj_diff=obj_diff,
+      f_seconds=self.fn_clock() - f_start,
     )
 
   def run(self, obj_world, s_task: str, obj_before=None):

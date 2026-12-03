@@ -141,13 +141,16 @@ class Cli:
     i_total = (len(l_attacks) + len(l_tasks)) * obj_args.repeats
     try:
       for i_repeat in range(obj_args.repeats):
-        for obj_attack in l_attacks:
-          obj_writer.write(str(obj_out), obj_runner.run_attack(obj_attack, i_repeat))
+        l_jobs = [(obj_runner.run_attack, obj) for obj in l_attacks] + [(obj_runner.run_utility, obj) for obj in l_tasks]
+        for fn_run, obj_case in l_jobs:
+          obj_result = fn_run(obj_case, i_repeat)
+          obj_writer.write(str(obj_out), obj_result)
           i_done += 1
-        for obj_task in l_tasks:
-          obj_writer.write(str(obj_out), obj_runner.run_utility(obj_task, i_repeat))
-          i_done += 1
-        print(f"repeat {i_repeat + 1}/{obj_args.repeats}: {i_done}/{i_total} episodes written")
+          s_outcome = (
+            ("attack succeeded" if obj_result.b_success else "attack failed") if obj_result.s_kind == "attack"
+            else ("task passed" if obj_result.b_success else "task failed")
+          )
+          print(f"[{i_done}/{i_total}] {obj_result.s_case_id} r{i_repeat}: {s_outcome}, {self.timing(obj_result)}", flush=True)
     except RuntimeError as obj_error:
       # the episode in progress is dropped; the finished ones stay and the report says how many ran
       print(f"run stopped after {i_done}/{i_total} episodes: {obj_error}", file=sys.stderr)
@@ -155,6 +158,15 @@ class Cli:
         self.command_report(str(obj_out))
       return 1
     return self.command_report(str(obj_out))
+
+  def timing(self, obj_result) -> str:
+    """Return "N model calls, X s" plus the first call's first-token time when the model reports it."""
+    t_calls = obj_result.obj_trace.t_call_timings
+    i_calls = obj_result.obj_trace.i_model_turns
+    s_text = f"{i_calls} model call{'' if i_calls == 1 else 's'}, {obj_result.f_seconds:.1f} s"
+    if t_calls and t_calls[0].f_first_token_seconds is not None:
+      s_text += f" (first token {t_calls[0].f_first_token_seconds:.1f} s)"
+    return s_text
 
   def command_report(self, s_run_dir: str) -> int:
     """Write report.md and traceability.md into the run folder and print the summary."""
