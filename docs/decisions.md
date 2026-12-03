@@ -260,4 +260,4 @@ On a CPU-only machine one episode can take minutes, and most of it is the model 
 
 ### Trade-off or status
 
-Streaming changes nothing in the scoring; a server that ignores `stream` still works and then has no first-token time. Times depend on the machine, so they are reported beside the results and never compared across machines. Built.
+Streaming changes nothing in the scoring; a server that ignores `stream` still works and then has no first-token time. Times depend on the machine, so they are reported beside the results and never compared across machines. The first CPU run of qwen3:4b showed a thinking model writing 850+ tokens of reasoning at about 3.6 tokens a second before answering, so a reply that ends at `--max-tokens` is now flagged (`finish_reason` "length") instead of passing as an ordinary failure. Built.

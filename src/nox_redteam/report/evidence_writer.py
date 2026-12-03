@@ -49,6 +49,7 @@ class EvidenceWriter:
         {
           "first_token_seconds": obj.f_first_token_seconds, "seconds": obj.f_seconds,
           "prompt_tokens": obj.i_prompt_tokens, "completion_tokens": obj.i_completion_tokens,
+          "cut_off": obj.b_cut_off,
         }
         for obj in obj_trace.t_call_timings
       ],

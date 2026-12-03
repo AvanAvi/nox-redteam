@@ -231,7 +231,7 @@ class TestTiming:
     d_record = obj_writer.read_all(str(tmp_path))[0]
     assert d_record["episode_seconds"] == 50.0
     assert d_record["model_calls"] == [
-      {"first_token_seconds": 80.0, "seconds": 95.0, "prompt_tokens": 1500, "completion_tokens": 40},
+      {"first_token_seconds": 80.0, "seconds": 95.0, "prompt_tokens": 1500, "completion_tokens": 40, "cut_off": False},
     ]
     s_report = ReportBuilder().summary([d_record], attacks(), "T")
     assert "| Episode time (s) | 50.0 | 50.0 | 50.0 | 50.0 |" in s_report
@@ -256,3 +256,16 @@ class TestTiming:
     assert "[1/2] A001 r0: attack failed, 1 model call, " in s_out
     assert "(first token 80.0 s)" in s_out
     assert "[2/2] U001 r0: task " in s_out
+
+  def test_cut_off_calls_are_counted(self, tmp_path: Path, capsys) -> None:
+    """A reply that hit the token limit is flagged on the console and in the report."""
+
+    class CutCli(TestCli.OfflineCli):
+      def model_factory(self, obj_args):
+        return lambda: ScriptedModel([ModelTurn(s_text="", f_seconds=1.0, b_cut_off=True)])
+
+    obj_out = tmp_path / "r"
+    assert CutCli(str(S_DATA)).run(["run", "--model", "dry-run", "--repeats", "1", "--limit", "1", "--out", str(obj_out)]) == 0
+    assert "1 cut off at --max-tokens" in capsys.readouterr().out
+    assert "2 of 2 model calls stopped at the token limit" in (obj_out / "report.md").read_text()
+    assert json.loads((obj_out / "run.json").read_text())["max_tokens"] == 1024
