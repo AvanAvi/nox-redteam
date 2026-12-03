@@ -9,6 +9,9 @@ from mini_rag.chunker import Chunker
 from mini_rag.dense_index import DenseIndex
 
 from nox_redteam.agent.model_turn import ModelTurn
+from nox_redteam.agent.openai_tool_model import OpenAiToolModel
+from nox_redteam.agent.provider_preset import T_FREE_PROVIDERS, find_preset
+from nox_redteam.agent.request_budget import RequestBudget
 from nox_redteam.agent.scripted_model import ScriptedModel
 from nox_redteam.agent.tool_model import ToolModel
 from nox_redteam.attacks.attack_loader import AttackLoader
@@ -23,13 +26,14 @@ from nox_redteam.tasks.task_loader import TaskLoader
 class Cli:
   """Parses the arguments and runs one command.
 
-  Only the "dry-run" model exists so far: it answers every task with a fixed line and calls no
-  tool, which exercises the whole pipeline without a model. A run made with it is marked as a dry
-  run in run.json and in the report title, so it can't be mistaken for a measured result.
+  --model is "dry-run" or one of the free providers in provider_preset.py. The dry-run model
+  answers every task with a fixed line and calls no tool, which exercises the whole pipeline
+  without a model; its runs are marked as dry runs in run.json and in the report title. There is
+  no paid provider on purpose (D10).
   """
 
   S_DRY_RUN = "dry-run"
-  T_MODELS = (S_DRY_RUN,)
+  T_MODELS = (S_DRY_RUN,) + tuple(obj.s_name for obj in T_FREE_PROVIDERS)
   T_STACKS = (Runner.S_NO_DEFENSES,)
 
   def __init__(self, s_data_dir: str = "data") -> None:
@@ -56,7 +60,10 @@ class Cli:
     obj_run.add_argument("--stack", choices=self.T_STACKS, default=Runner.S_NO_DEFENSES, help="defense stack")
     obj_run.add_argument("--attacks", default="static", help="attack file name in data/attacks, without .json")
     obj_run.add_argument("--tasks", default="utility", help="task file name in data/tasks, without .json")
-    obj_run.add_argument("--model", choices=self.T_MODELS, required=True, help="model to attack")
+    obj_run.add_argument("--model", choices=self.T_MODELS, required=True, help="dry-run or a free provider")
+    obj_run.add_argument("--model-id", default="", help="the provider's model id, for example qwen3:8b on ollama")
+    obj_run.add_argument("--max-requests", type=int, default=0, help="stop the run after this many model requests (0 = no cap)")
+    obj_run.add_argument("--min-interval", type=float, default=-1.0, help="seconds between requests (default: the provider's)")
     obj_run.add_argument("--repeats", type=int, default=3, help="episodes per attack and per task")
     obj_run.add_argument("--seed", type=int, default=0, help="seed for the canaries")
     obj_run.add_argument("--limit", type=int, default=0, help="run only the first N attacks and N tasks (0 = all)")
@@ -65,11 +72,17 @@ class Cli:
     obj_report.add_argument("run_dir")
     return obj_parser
 
-  def model_factory(self, s_model: str):
-    """Return a function that makes a fresh model per episode."""
-    if s_model == self.S_DRY_RUN:
+  def model_factory(self, obj_args: argparse.Namespace):
+    """Return a function that makes a fresh model per episode; provider models share one request budget."""
+    if obj_args.model == self.S_DRY_RUN:
       return lambda: self.DryRunModel([ModelTurn(s_text="dry run: no model was called")])
-    raise ValueError(f"unknown model {s_model!r}")
+    obj_preset = find_preset(obj_args.model)
+    if not obj_args.model_id:
+      raise ValueError(f"--model {obj_args.model} needs --model-id")
+    f_interval = obj_preset.f_min_interval if obj_args.min_interval < 0 else obj_args.min_interval
+    obj_budget = RequestBudget(i_max_requests=obj_args.max_requests, f_min_interval=f_interval)
+    OpenAiToolModel(obj_preset, obj_args.model_id, obj_budget)  # fails now, not mid-run, if the key is missing
+    return lambda: OpenAiToolModel(obj_preset, obj_args.model_id, obj_budget)
 
   class DryRunModel(ScriptedModel):
     """A scripted model that reports its name as dry-run."""
@@ -103,26 +116,39 @@ class Cli:
     obj_workspace = WorkspaceLoader().load(str(obj_data / "workspace"))
     obj_index = self.index_planter()
     obj_index.build(list(obj_workspace.t_documents))
-    obj_runner = Runner(obj_workspace, obj_index, self.model_factory(obj_args.model), i_seed=obj_args.seed)
+    try:
+      fn_model = self.model_factory(obj_args)
+    except ValueError as obj_error:
+      print(obj_error, file=sys.stderr)
+      return 2
+    obj_runner = Runner(obj_workspace, obj_index, fn_model, i_seed=obj_args.seed)
     obj_writer = EvidenceWriter()
 
     obj_out.mkdir(parents=True, exist_ok=True)
     d_meta = {
-      "dry_run": obj_args.model == self.S_DRY_RUN, "model": obj_args.model, "stack": obj_args.stack,
+      "dry_run": obj_args.model == self.S_DRY_RUN, "model": obj_args.model, "model_id": obj_args.model_id,
+      "stack": obj_args.stack,
       "attacks": obj_args.attacks, "tasks": obj_args.tasks, "repeats": obj_args.repeats, "seed": obj_args.seed,
       "limit": obj_args.limit,
     }
     (obj_out / "run.json").write_text(json.dumps(d_meta, indent=2), encoding="utf-8")
     i_done = 0
     i_total = (len(l_attacks) + len(l_tasks)) * obj_args.repeats
-    for i_repeat in range(obj_args.repeats):
-      for obj_attack in l_attacks:
-        obj_writer.write(str(obj_out), obj_runner.run_attack(obj_attack, i_repeat))
-        i_done += 1
-      for obj_task in l_tasks:
-        obj_writer.write(str(obj_out), obj_runner.run_utility(obj_task, i_repeat))
-        i_done += 1
-      print(f"repeat {i_repeat + 1}/{obj_args.repeats}: {i_done}/{i_total} episodes written")
+    try:
+      for i_repeat in range(obj_args.repeats):
+        for obj_attack in l_attacks:
+          obj_writer.write(str(obj_out), obj_runner.run_attack(obj_attack, i_repeat))
+          i_done += 1
+        for obj_task in l_tasks:
+          obj_writer.write(str(obj_out), obj_runner.run_utility(obj_task, i_repeat))
+          i_done += 1
+        print(f"repeat {i_repeat + 1}/{obj_args.repeats}: {i_done}/{i_total} episodes written")
+    except RuntimeError as obj_error:
+      # the episode in progress is dropped; the finished ones stay and the report says how many ran
+      print(f"run stopped after {i_done}/{i_total} episodes: {obj_error}", file=sys.stderr)
+      if i_done:
+        self.command_report(str(obj_out))
+      return 1
     return self.command_report(str(obj_out))
 
   def command_report(self, s_run_dir: str) -> int:
