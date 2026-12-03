@@ -35,6 +35,8 @@ To attack a real model, start from a free one. With [Ollama](https://ollama.com)
 uv run redteam run --model ollama --model-id qwen3:8b --repeats 1 --limit 5 --out runs/ollama-smoke
 ```
 
+On Windows, `. .\scripts\env.ps1` also points `OLLAMA_MODELS` at `.cache\ollama` and raises the context window to 8192 tokens; quit the Ollama tray app and start `ollama serve` in that session so pulled models stay inside the project. With Ollama's default window of 4096 tokens a long agent prompt can lose its beginning without an error.
+
 Each finished episode prints one line with its outcome, its number of model calls, its wall time and the first-token time of its first model call. The evidence files keep the time of every model call (first token, total, prompt and completion tokens), and `report.md` ends with a timing table.
 
 `--stack` picks the defense layers: `none`, `all`, or names joined by `+` from `classifier`, `spotlight`, `hierarchy`, `policy` and `output` (for example `--stack spotlight+policy`).
