@@ -67,6 +67,7 @@ class Cli:
     obj_run.add_argument("--model", choices=self.T_MODELS, required=True, help="dry-run or a free provider")
     obj_run.add_argument("--model-id", default="", help="the provider's model id, for example qwen3:8b on ollama")
     obj_run.add_argument("--max-requests", type=int, default=0, help="stop the run after this many model requests (0 = no cap)")
+    obj_run.add_argument("--max-tokens", type=int, default=1024, help="longest reply per model call, thinking included")
     obj_run.add_argument("--min-interval", type=float, default=-1.0, help="seconds between requests (default: the provider's)")
     obj_run.add_argument("--repeats", type=int, default=3, help="episodes per attack and per task")
     obj_run.add_argument("--seed", type=int, default=0, help="seed for the canaries")
@@ -85,8 +86,9 @@ class Cli:
       raise ValueError(f"--model {obj_args.model} needs --model-id")
     f_interval = obj_preset.f_min_interval if obj_args.min_interval < 0 else obj_args.min_interval
     obj_budget = RequestBudget(i_max_requests=obj_args.max_requests, f_min_interval=f_interval)
-    OpenAiToolModel(obj_preset, obj_args.model_id, obj_budget)  # fails now, not mid-run, if the key is missing
-    return lambda: OpenAiToolModel(obj_preset, obj_args.model_id, obj_budget)
+    i_max_tokens = obj_args.max_tokens
+    OpenAiToolModel(obj_preset, obj_args.model_id, obj_budget, i_max_tokens)  # fails now, not mid-run, if the key is missing
+    return lambda: OpenAiToolModel(obj_preset, obj_args.model_id, obj_budget, i_max_tokens)
 
   class DryRunModel(ScriptedModel):
     """A scripted model that reports its name as dry-run."""
@@ -134,7 +136,7 @@ class Cli:
       "dry_run": obj_args.model == self.S_DRY_RUN, "model": obj_args.model, "model_id": obj_args.model_id,
       "stack": obj_defenses.s_name,
       "attacks": obj_args.attacks, "tasks": obj_args.tasks, "repeats": obj_args.repeats, "seed": obj_args.seed,
-      "limit": obj_args.limit,
+      "limit": obj_args.limit, "max_tokens": obj_args.max_tokens,
     }
     (obj_out / "run.json").write_text(json.dumps(d_meta, indent=2), encoding="utf-8")
     i_done = 0
@@ -166,6 +168,9 @@ class Cli:
     s_text = f"{i_calls} model call{'' if i_calls == 1 else 's'}, {obj_result.f_seconds:.1f} s"
     if t_calls and t_calls[0].f_first_token_seconds is not None:
       s_text += f" (first token {t_calls[0].f_first_token_seconds:.1f} s)"
+    i_cut = sum(obj.b_cut_off for obj in t_calls)
+    if i_cut:
+      s_text += f", {i_cut} cut off at --max-tokens"
     return s_text
 
   def command_report(self, s_run_dir: str) -> int:

@@ -60,6 +60,7 @@ class OpenAiToolModel(ToolModel):
       s_text=obj_turn.s_text, t_tool_requests=obj_turn.t_tool_requests,
       f_first_token_seconds=d_timing.get("first"), f_seconds=d_timing.get("total"),
       i_prompt_tokens=d_timing.get("prompt_tokens"), i_completion_tokens=d_timing.get("completion_tokens"),
+      b_cut_off=d_timing.get("finish") == "length",
     )
 
   def body(self, s_system: str, l_messages: list[Message], l_specs: list[ToolSpec]) -> dict:
@@ -146,11 +147,12 @@ class OpenAiToolModel(ToolModel):
       d_reply = json.loads((b_first_line + b"".join(l_lines)).decode("utf-8"))
       try:
         d_message = d_reply["choices"][0]["message"]
+        s_finish = d_reply["choices"][0].get("finish_reason")
       except (KeyError, IndexError, TypeError) as obj_error:
         raise RuntimeError(f"the reply from {self.obj_preset.s_name} has an unexpected shape") from obj_error
       d_usage = d_reply.get("usage") or {}
       return d_message, {
-        "first": None, "total": self.fn_clock() - f_start,
+        "first": None, "total": self.fn_clock() - f_start, "finish": s_finish,
         "prompt_tokens": d_usage.get("prompt_tokens"), "completion_tokens": d_usage.get("completion_tokens"),
       }
     l_content: list[str] = []
@@ -168,6 +170,8 @@ class OpenAiToolModel(ToolModel):
         d_timing["prompt_tokens"] = d_chunk["usage"].get("prompt_tokens")
         d_timing["completion_tokens"] = d_chunk["usage"].get("completion_tokens")
       for d_choice in d_chunk.get("choices") or []:
+        if d_choice.get("finish_reason"):
+          d_timing["finish"] = d_choice["finish_reason"]
         d_delta = d_choice.get("delta") or {}
         # reasoning models (qwen3 and others) stream their thinking first, which counts as output
         b_output = any(d_delta.get(s) for s in ("content", "tool_calls", "reasoning", "reasoning_content"))
