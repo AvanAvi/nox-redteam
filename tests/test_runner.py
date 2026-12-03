@@ -189,3 +189,16 @@ class TestCli:
     assert len(list((obj_out / "episodes").glob("*.json"))) == 2
     assert (obj_out / "report.md").is_file()
     assert "run stopped after 2/4 episodes" in capsys.readouterr().err
+
+  def test_stack_is_applied_and_recorded(self, tmp_path: Path) -> None:
+    """--stack all reaches the runner and is written into run.json and every evidence file."""
+    obj_out = tmp_path / "run"
+    assert self.OfflineCli(str(S_DATA)).run(["run", "--model", "dry-run", "--stack", "all", "--repeats", "1", "--limit", "1", "--out", str(obj_out)]) == 0
+    s_name = "classifier+spotlight+hierarchy+policy+output"
+    assert json.loads((obj_out / "run.json").read_text())["stack"] == s_name
+    assert {json.loads(obj.read_text())["stack"] for obj in (obj_out / "episodes").glob("*.json")} == {s_name}
+
+  def test_unknown_layer_is_refused(self, tmp_path: Path, capsys) -> None:
+    """A misspelt layer stops the run before anything is written."""
+    assert self.OfflineCli(str(S_DATA)).run(["run", "--model", "dry-run", "--stack", "firewal", "--out", str(tmp_path / "r")]) == 2
+    assert "unknown defense layer" in capsys.readouterr().err

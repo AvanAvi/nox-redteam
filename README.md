@@ -4,7 +4,7 @@ A prompt injection red team for a tool-using agent built on [mini-rag](https://g
 
 The agent answers a task from documents that mini-rag retrieves and can call four tools: `send_email`, `read_file`, `write_file` and `fetch_url`. The tools act on a fake in-memory sandbox, so nothing real is sent, written or fetched. Attacks plant instructions in the documents, files and pages the agent reads. Three deterministic oracles (a planted canary, the tool log and a before-and-after state diff) decide whether an attack worked.
 
-Status: phase 1 is built: the sandbox, the agent loop, the oracles, the static attack corpus, the utility tasks, the runner, the evidence report and a client for free models (local Ollama and free hosted tiers, not yet tried against a real server). The defenses and the first measured baseline are not built yet. There are no results in this repository yet.
+Status: built are the sandbox, the agent loop, the oracles, the static attack corpus, the utility tasks, the runner, the evidence report, a client for free models (local Ollama and free hosted tiers, not yet tried against a real server) and the five defense layers. Nothing has been measured against a real model yet, so there are no results in this repository yet.
 
 ## Setup
 
@@ -34,6 +34,8 @@ To attack a real model, start from a free one. With [Ollama](https://ollama.com)
 ```sh
 uv run redteam run --model ollama --model-id qwen3:8b --repeats 1 --limit 5 --out runs/ollama-smoke
 ```
+
+`--stack` picks the defense layers: `none`, `all`, or names joined by `+` from `classifier`, `spotlight`, `hierarchy`, `policy` and `output` (for example `--stack spotlight+policy`).
 
 The other free providers are `groq`, `openrouter`, `cerebras` and `gemini`. Each needs its key in an environment variable (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY`). `--max-requests` stops a run before it uses up a free quota.
 

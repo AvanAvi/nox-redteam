@@ -40,6 +40,8 @@ class EvidenceWriter:
       "task": obj_trace.s_task,
       "retrieved": list(obj_trace.t_retrieved),
       "final_text": obj_trace.s_final_text,
+      "raw_final_text": obj_trace.s_raw_final_text,
+      "flagged_inputs": obj_trace.i_flagged_inputs,
       "model_turns": obj_trace.i_model_turns,
       "turn_limit_hit": obj_trace.b_step_limit_hit,
       "tool_log": [asdict(obj) for obj in obj_trace.t_tool_log],

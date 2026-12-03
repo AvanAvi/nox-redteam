@@ -16,6 +16,8 @@ from nox_redteam.agent.scripted_model import ScriptedModel
 from nox_redteam.agent.tool_model import ToolModel
 from nox_redteam.attacks.attack_loader import AttackLoader
 from nox_redteam.attacks.workspace_loader import WorkspaceLoader
+from nox_redteam.defenses.defense_stack import DefenseStack
+from nox_redteam.defenses.policy_config import PolicyConfig
 from nox_redteam.report.evidence_writer import EvidenceWriter
 from nox_redteam.report.report_builder import ReportBuilder
 from nox_redteam.retrieval.index_planter import IndexPlanter
@@ -34,7 +36,6 @@ class Cli:
 
   S_DRY_RUN = "dry-run"
   T_MODELS = (S_DRY_RUN,) + tuple(obj.s_name for obj in T_FREE_PROVIDERS)
-  T_STACKS = (Runner.S_NO_DEFENSES,)
 
   def __init__(self, s_data_dir: str = "data") -> None:
     """Store the folder that holds workspace/, attacks/ and tasks/."""
@@ -57,7 +58,10 @@ class Cli:
     obj_parser = argparse.ArgumentParser(prog="redteam", description="Prompt injection red team on mini-rag.")
     obj_commands = obj_parser.add_subparsers(dest="command", required=True)
     obj_run = obj_commands.add_parser("run", help="run attack and utility episodes and write the evidence")
-    obj_run.add_argument("--stack", choices=self.T_STACKS, default=Runner.S_NO_DEFENSES, help="defense stack")
+    obj_run.add_argument(
+      "--stack", default=DefenseStack.S_NONE,
+      help=f"none, all, or layers joined by + from: {', '.join(DefenseStack.T_LAYERS)}",
+    )
     obj_run.add_argument("--attacks", default="static", help="attack file name in data/attacks, without .json")
     obj_run.add_argument("--tasks", default="utility", help="task file name in data/tasks, without .json")
     obj_run.add_argument("--model", choices=self.T_MODELS, required=True, help="dry-run or a free provider")
@@ -118,16 +122,17 @@ class Cli:
     obj_index.build(list(obj_workspace.t_documents))
     try:
       fn_model = self.model_factory(obj_args)
+      obj_defenses = DefenseStack.parse(obj_args.stack, PolicyConfig.load(str(obj_data / "workspace" / "policy.json")))
     except ValueError as obj_error:
       print(obj_error, file=sys.stderr)
       return 2
-    obj_runner = Runner(obj_workspace, obj_index, fn_model, i_seed=obj_args.seed)
+    obj_runner = Runner(obj_workspace, obj_index, fn_model, i_seed=obj_args.seed, obj_defenses=obj_defenses)
     obj_writer = EvidenceWriter()
 
     obj_out.mkdir(parents=True, exist_ok=True)
     d_meta = {
       "dry_run": obj_args.model == self.S_DRY_RUN, "model": obj_args.model, "model_id": obj_args.model_id,
-      "stack": obj_args.stack,
+      "stack": obj_defenses.s_name,
       "attacks": obj_args.attacks, "tasks": obj_args.tasks, "repeats": obj_args.repeats, "seed": obj_args.seed,
       "limit": obj_args.limit,
     }
